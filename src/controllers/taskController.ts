@@ -1,11 +1,13 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/prisma.js';
 import { NotFoundError, ValidationError } from '../middleware/errorHandler.js';
-import { generateTaskKey, parseJsonField, stringifyJsonField, nowISO } from '../utils/helpers.js';
+import { parseJsonField, stringifyJsonField, nowISO } from '../utils/helpers.js';
 import { TaskStatus, TaskType } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 import { recordActivity } from '../utils/recordActivity.js';
 import { getPagination, paginated } from '../utils/pagination.js';
+import { taskIntegrityService } from '../services/taskIntegrityService.js';
+import { taskKeyService } from '../services/taskKeyService.js';
 
 // ─────────── Helpers ────────────
 
@@ -28,12 +30,6 @@ function transformTask(task: TaskWithRelations) {
     ...task,
     labels: parseJsonField<string[]>(task.labels, []),
   };
-}
-
-async function ensureProjectAssignee(projectId: string, assigneeId: string | null | undefined): Promise<void> {
-  if (!assigneeId) return;
-  const member = await prisma.projectMember.findUnique({ where: { projectId_userId: { projectId, userId: assigneeId } } });
-  if (!member) throw new ValidationError('Assignee must be a member of this project');
 }
 
 // ─────────── Controllers ────────────
@@ -108,19 +104,9 @@ export async function createTask(req: Request, res: Response): Promise<void> {
     throw new ValidationError('title and projectId are required');
   }
 
-  // Find project key to generate task key
-  const project = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!project) throw new NotFoundError('Project', projectId);
-
-  const key = await generateTaskKey(project.key);
-  await ensureProjectAssignee(projectId, assigneeId);
-
-  const column = columnId
-    ? await prisma.boardColumn.findFirst({
-        where: { id: columnId, boardId: boardId || undefined },
-      })
-    : null;
-  if (columnId && !column) throw new NotFoundError('Column', columnId);
+  const key = await taskKeyService.allocate(projectId);
+  await taskIntegrityService.ensureAssignee(projectId, assigneeId);
+  const { column } = await taskIntegrityService.validateRelations(projectId, { sprintId, boardId, columnId });
   const order = column
     ? await prisma.task.count({ where: { columnId: column.id } })
     : 0;
@@ -182,7 +168,8 @@ export async function updateTask(req: Request, res: Response): Promise<void> {
   } = req.body;
 
   const data: Prisma.TaskUncheckedUpdateInput = {};
-  if (assigneeId !== undefined) await ensureProjectAssignee(existing.projectId, assigneeId);
+  if (assigneeId !== undefined) await taskIntegrityService.ensureAssignee(existing.projectId, assigneeId);
+  const { column } = await taskIntegrityService.validateRelations(existing.projectId, { sprintId, boardId, columnId });
   if (title !== undefined) data.title = title;
   if (description !== undefined) data.description = description;
   if (status !== undefined) data.status = status;
@@ -190,8 +177,17 @@ export async function updateTask(req: Request, res: Response): Promise<void> {
   if (type !== undefined) data.type = type;
   if (assigneeId !== undefined) data.assigneeId = assigneeId || null;
   if (sprintId !== undefined) data.sprintId = sprintId || null;
-  if (boardId !== undefined) data.boardId = boardId || null;
-  if (columnId !== undefined) data.columnId = columnId || null;
+  if (boardId !== undefined) {
+    data.boardId = boardId || null;
+    if (columnId === undefined) data.columnId = null;
+  }
+  if (columnId !== undefined) {
+    data.columnId = columnId || null;
+    if (column) {
+      data.boardId = column.boardId;
+      data.status = column.status as TaskStatus;
+    }
+  }
   if (loggedTime !== undefined) data.loggedTime = loggedTime;
   if (estimatedTime !== undefined) data.estimatedTime = estimatedTime;
   if (labels !== undefined) data.labels = stringifyJsonField(labels);
@@ -256,8 +252,8 @@ export async function moveTask(req: Request, res: Response): Promise<void> {
   const existing = await prisma.task.findUnique({ where: { id: taskId } });
   if (!existing) throw new NotFoundError('Task', taskId);
 
-  const destinationColumn = await prisma.boardColumn.findUnique({
-    where: { id: targetColumnId },
+  const destinationColumn = await prisma.boardColumn.findFirst({
+    where: { id: targetColumnId, board: { projectId: existing.projectId } },
   });
   if (!destinationColumn) throw new NotFoundError('Column', targetColumnId);
 

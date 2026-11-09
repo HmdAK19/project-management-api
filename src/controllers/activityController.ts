@@ -8,7 +8,10 @@ import type { Prisma } from '@prisma/client';
  * GET /api/activity?limit=50&taskId=xxx&userId=xxx
  */
 export async function getActivityLogs(req: Request, res: Response): Promise<void> {
-  const limit = parseInt(req.query.limit as string) || 50;
+  const requestedLimit = Number(req.query.limit ?? 50);
+  const limit = Number.isInteger(requestedLimit)
+    ? Math.min(100, Math.max(1, requestedLimit))
+    : 50;
   const { taskId, userId, projectId, action, before } = req.query;
 
   const where: Prisma.ActivityLogWhereInput = {};
@@ -32,9 +35,10 @@ export async function getActivityLogs(req: Request, res: Response): Promise<void
  * POST /api/activity
  */
 export async function createActivityLog(req: Request, res: Response): Promise<void> {
-  const { userId, action, details, taskId, taskKey, projectId } = req.body;
-  if (!userId || !action) {
-    throw new ValidationError('userId and action are required');
+  const { action, details, taskId, taskKey, projectId } = req.body;
+  const userId = req.auth?.id;
+  if (!userId || !action || !projectId) {
+    throw new ValidationError('projectId and action are required');
   }
 
   const log = await prisma.activityLog.create({

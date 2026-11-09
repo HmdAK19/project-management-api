@@ -99,6 +99,7 @@ model Project {
   rgb         String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  nextTaskNumber Int   @default(1)
 
   lead   User    @relation("ProjectLead", fields: [leadId], references: [id])
   tasks  Task[]

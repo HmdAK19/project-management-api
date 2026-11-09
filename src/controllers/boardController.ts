@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { prisma } from '../config/prisma.js';
 import { NotFoundError, ValidationError } from '../middleware/errorHandler.js';
 import { createDefaultBoardColumns } from '../domain/defaultBoardColumns.js';
+import { boardService } from '../services/boardService.js';
 
 /**
  * GET /api/boards?projectId=xxx
@@ -74,29 +75,7 @@ export async function createBoard(req: Request, res: Response): Promise<void> {
  * PUT /api/boards/:id
  */
 export async function updateBoard(req: Request, res: Response): Promise<void> {
-  const { name, description, columns } = req.body;
-  const boardId = req.params.id;
-
-  const existing = await prisma.board.findUnique({ where: { id: boardId } });
-  if (!existing) throw new NotFoundError('Board', boardId);
-
-  // If columns are provided, replace all columns
-  if (columns && Array.isArray(columns)) {
-    await prisma.$transaction([
-      prisma.boardColumn.deleteMany({ where: { boardId } }),
-      ...columns.map((col: { name: string; status: string; order: number }, i: number) =>
-        prisma.boardColumn.create({
-          data: { boardId, name: col.name, status: col.status, order: col.order ?? i },
-        })
-      ),
-    ]);
-  }
-
-  const board = await prisma.board.update({
-    where: { id: boardId },
-    data: { name, description },
-    include: { columns: { orderBy: { order: 'asc' } } },
-  });
+  const board = await boardService.update(req.params.id, req.body);
   res.json({ success: true, data: board });
 }
 
@@ -104,21 +83,7 @@ export async function updateBoard(req: Request, res: Response): Promise<void> {
  * DELETE /api/boards/:id
  */
 export async function deleteBoard(req: Request, res: Response): Promise<void> {
-  const board = await prisma.board.findUnique({ where: { id: req.params.id } });
-  if (!board) throw new NotFoundError('Board', req.params.id);
-
-  // Reassign tasks from this board to another board in the same project
-  const siblingBoards = await prisma.board.findMany({
-    where: { projectId: board.projectId, id: { not: board.id } },
-  });
-  if (siblingBoards.length > 0) {
-    await prisma.task.updateMany({
-      where: { boardId: board.id },
-      data: { boardId: siblingBoards[0].id },
-    });
-  }
-
-  await prisma.board.delete({ where: { id: board.id } });
+  await boardService.delete(req.params.id);
   res.json({ success: true, message: 'Board deleted' });
 }
 

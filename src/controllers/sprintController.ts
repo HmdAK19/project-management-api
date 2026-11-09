@@ -146,25 +146,25 @@ export async function completeSprint(req: Request, res: Response): Promise<void>
 
   const sprint = await prisma.sprint.findUnique({ where: { id: sprintId } });
   if (!sprint) throw new NotFoundError('Sprint', sprintId);
+  if (!sprint.projectId) throw new ValidationError('Sprint is not assigned to a project');
 
-  // Mark sprint as completed
-  await prisma.sprint.update({
-    where: { id: sprintId },
-    data: { status: 'COMPLETED' },
-  });
-
-  // Move unfinished tasks
   if (moveToSprintId) {
-    await prisma.task.updateMany({
-      where: { sprintId, status: { not: 'DONE' } },
-      data: { sprintId: moveToSprintId },
+    const destination = await prisma.sprint.findFirst({
+      where: { id: moveToSprintId, projectId: sprint.projectId },
+      select: { id: true },
     });
-  } else {
-    await prisma.task.updateMany({
-      where: { sprintId, status: { not: 'DONE' } },
-      data: { sprintId: null },
-    });
+    if (!destination || destination.id === sprint.id) {
+      throw new ValidationError('Destination sprint must be another sprint in the same project');
+    }
   }
+
+  await prisma.$transaction([
+    prisma.sprint.update({ where: { id: sprintId }, data: { status: 'COMPLETED' } }),
+    prisma.task.updateMany({
+      where: { sprintId, status: { not: 'DONE' } },
+      data: { sprintId: moveToSprintId || null },
+    }),
+  ]);
 
   const updatedSprint = await prisma.sprint.findUnique({
     where: { id: sprintId },

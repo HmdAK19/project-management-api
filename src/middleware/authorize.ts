@@ -59,43 +59,41 @@ export const projectIdFromBoard: ProjectIdResolver = async (req) =>
   )?.projectId;
 
 export const projectIdFromTask: ProjectIdResolver = async (req) =>
-  req.body.projectId ||
-  req.query.projectId ||
-  (
-    await prisma.task.findUnique({
-      where: { id: req.params.id || req.params.taskId },
-      select: { projectId: true },
-    })
-  )?.projectId;
+  req.params.id || req.params.taskId
+    ? (
+        await prisma.task.findUnique({
+          where: { id: req.params.id || req.params.taskId },
+          select: { projectId: true },
+        })
+      )?.projectId
+    : String(req.body.projectId || req.query.projectId || "") || undefined;
 
 export const projectIdFromSprint: ProjectIdResolver = async (req) =>
-  req.body.projectId ||
-  req.query.projectId ||
-  (
-    await prisma.sprint.findUnique({
-      where: { id: req.params.id },
-      select: { projectId: true },
-    })
-  )?.projectId ||
-  undefined;
+  req.params.id
+    ? (
+        await prisma.sprint.findUnique({
+          where: { id: req.params.id },
+          select: { projectId: true },
+        })
+      )?.projectId ?? undefined
+    : String(req.body.projectId || req.query.projectId || "") || undefined;
 
 export const projectIdFromWiki: ProjectIdResolver = async (req) =>
-  req.body.projectId ||
-  req.query.projectId ||
-  (
-    await prisma.wikiPage.findUnique({
-      where: { id: req.params.id },
-      select: { projectId: true },
-    })
-  )?.projectId;
+  req.params.id
+    ? (
+        await prisma.wikiPage.findUnique({
+          where: { id: req.params.id },
+          select: { projectId: true },
+        })
+      )?.projectId
+    : String(req.body.projectId || req.query.projectId || "") || undefined;
 
 export const projectIdFromActivity: ProjectIdResolver = async (req) =>
-  req.body.projectId ||
-  req.query.projectId ||
-  (
-    await prisma.activityLog.findUnique({
-      where: { id: req.params.id },
-      select: { projectId: true },
-    })
-  )?.projectId ||
-  undefined;
+  req.params.id
+    ? (
+        await prisma.activityLog.findUnique({
+          where: { id: req.params.id },
+          select: { projectId: true },
+        })
+      )?.projectId ?? undefined
+    : String(req.body.projectId || req.query.projectId || "") || undefined;

@@ -114,6 +114,91 @@ const main = async () => {
     403,
     "member cannot manage sprints",
   );
+
+  const isolatedProject = await request("/projects", {
+    token: outsider.token,
+    method: "POST",
+    body: {
+      name: `Isolated portfolio ${runId}`,
+      key: `I${runId}`.slice(0, 10).toUpperCase(),
+      category: "Authorization regression",
+      rgb: "#FF5630",
+    },
+  });
+  expectStatus(isolatedProject, 201, "outsider creates an isolated project");
+  const isolatedProjectId = isolatedProject.payload.data.id;
+  const isolatedBoard = isolatedProject.payload.data.boards[0];
+  const isolatedColumn = isolatedBoard.columns[0];
+
+  const isolatedTask = await request("/tasks", {
+    token: outsider.token,
+    method: "POST",
+    body: {
+      projectId: isolatedProjectId,
+      boardId: isolatedBoard.id,
+      columnId: isolatedColumn.id,
+      title: "Private task",
+    },
+  });
+  expectStatus(isolatedTask, 201, "isolated project owner creates a private task");
+  expectStatus(
+    await request(`/tasks/${isolatedTask.payload.data.id}`, {
+      token: owner.token,
+      method: "PUT",
+      body: { projectId, title: "Cross-project overwrite" },
+    }),
+    403,
+    "request body cannot spoof task project authorization",
+  );
+
+  const memberTask = await request("/tasks", {
+    token: member.token,
+    method: "POST",
+    body: { projectId, title: "Cross-project move guard" },
+  });
+  expectStatus(memberTask, 201, "member creates a task for relation checks");
+  expectStatus(
+    await request(`/tasks/${memberTask.payload.data.id}/move`, {
+      token: member.token,
+      method: "PATCH",
+      body: { targetColumnId: isolatedColumn.id, targetOrder: 0 },
+    }),
+    404,
+    "task cannot move into another project's column",
+  );
+  expectStatus(
+    await request(`/boards/${isolatedBoard.id}`, {
+      token: outsider.token,
+      method: "PUT",
+      body: { name: isolatedBoard.name, columns: [] },
+    }),
+    400,
+    "board update cannot delete a column that still contains tasks",
+  );
+  expectStatus(
+    await request(`/boards/${isolatedBoard.id}`, {
+      token: outsider.token,
+      method: "DELETE",
+    }),
+    200,
+    "isolated project owner deletes a board",
+  );
+  const taskAfterBoardDeletion = await request(
+    `/tasks/${isolatedTask.payload.data.id}`,
+    { token: outsider.token },
+  );
+  expectStatus(taskAfterBoardDeletion, 200, "board deletion preserves its tasks");
+  if (taskAfterBoardDeletion.payload.data.boardId !== null || taskAfterBoardDeletion.payload.data.columnId !== null) {
+    throw new Error("board deletion left stale task relations");
+  }
+  expectStatus(
+    await request(`/projects/${isolatedProjectId}`, {
+      token: outsider.token,
+      method: "DELETE",
+    }),
+    200,
+    "isolated project owner cleans up the regression project",
+  );
   expectStatus(
     await request(`/projects/${projectId}`, {
       token: admin.token,
