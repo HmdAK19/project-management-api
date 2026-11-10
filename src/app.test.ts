@@ -16,6 +16,29 @@ describe('application boundary', () => {
     expect(response.headers).not.toHaveProperty('x-powered-by');
   });
 
+  it('reports database readiness without caching the result', async () => {
+    const response = await request(createApp({ readinessCheck: async () => undefined }))
+      .get('/api/ready')
+      .expect(200);
+
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({ success: true, data: { status: 'ready' } });
+  });
+
+  it('returns a sanitized unavailable response when the database is not ready', async () => {
+    const response = await request(
+      createApp({ readinessCheck: async () => Promise.reject(new Error('connection details')) })
+    )
+      .get('/api/ready')
+      .expect(503);
+
+    expect(response.body).toEqual({
+      success: false,
+      error: { code: 'SERVICE_UNAVAILABLE', message: 'Service is not ready' },
+    });
+    expect(JSON.stringify(response.body)).not.toContain('connection details');
+  });
+
   it('rejects malformed task input before authentication or persistence', async () => {
     const validationApp = express();
     validationApp.use(express.json());

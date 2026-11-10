@@ -7,12 +7,21 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 
 import { config } from './config/index.js';
+import { prisma } from './config/prisma.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import router from './routes/index.js';
 
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
 
-export function createApp() {
+interface CreateAppOptions {
+  readinessCheck?: () => Promise<void>;
+}
+
+const checkDatabaseReadiness = async () => {
+  await prisma.$queryRaw`SELECT 1`;
+};
+
+export function createApp({ readinessCheck = checkDatabaseReadiness }: CreateAppOptions = {}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -35,10 +44,23 @@ export function createApp() {
   }));
 
   app.get('/api/health', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
     res.json({
       success: true,
       data: { status: 'ok', timestamp: new Date().toISOString(), version: '1.0.0' },
     });
+  });
+  app.get('/api/ready', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      await readinessCheck();
+      res.json({ success: true, data: { status: 'ready' } });
+    } catch {
+      res.status(503).json({
+        success: false,
+        error: { code: 'SERVICE_UNAVAILABLE', message: 'Service is not ready' },
+      });
+    }
   });
   app.use(router);
   app.use('/api', (_req, res) => {
