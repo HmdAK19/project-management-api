@@ -9,6 +9,7 @@ import helmet from 'helmet';
 import { config } from './config/index.js';
 import { prisma } from './config/prisma.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { requestId } from './middleware/requestId.js';
 import router from './routes/index.js';
 
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -26,6 +27,7 @@ export function createApp({ readinessCheck = checkDatabaseReadiness }: CreateApp
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use(requestId);
   app.use(helmet());
   app.use(cors({ origin: config.clientOrigins, credentials: true }));
   app.use(express.json({ limit: '1mb' }));

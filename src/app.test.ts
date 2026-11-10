@@ -12,8 +12,23 @@ describe('application boundary', () => {
     const response = await request(createApp()).get('/api/health').expect(200);
 
     expect(response.body).toMatchObject({ success: true, data: { status: 'ok' } });
+    expect(response.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
     expect(response.headers).toHaveProperty('content-security-policy');
     expect(response.headers).not.toHaveProperty('x-powered-by');
+  });
+
+  it('preserves a valid request ID and replaces an unsafe one', async () => {
+    const valid = await request(createApp())
+      .get('/api/health')
+      .set('X-Request-Id', 'portfolio-check:123')
+      .expect(200);
+    const unsafe = await request(createApp())
+      .get('/api/health')
+      .set('X-Request-Id', 'unsafe request id')
+      .expect(200);
+
+    expect(valid.headers['x-request-id']).toBe('portfolio-check:123');
+    expect(unsafe.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('reports database readiness without caching the result', async () => {

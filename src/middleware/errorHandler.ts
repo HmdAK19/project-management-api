@@ -121,9 +121,9 @@ export function errorHandler(
   const timestamp = new Date().toISOString();
 
   if (statusCode >= 500) {
-    console.error(`[${timestamp}] ERROR:`, error);
+    console.error(`[${timestamp}] [${String(res.locals.requestId)}] ERROR:`, error);
   } else if (statusCode !== 401) {
-    console.warn(`[${timestamp}] ${statusCode}: ${payload.message}`);
+    console.warn(`[${timestamp}] [${String(res.locals.requestId)}] ${statusCode}: ${payload.message}`);
   }
 
   res.status(statusCode).json({
