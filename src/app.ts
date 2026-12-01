@@ -1,10 +1,10 @@
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import cors from 'cors';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
+import helmet, { type HelmetOptions } from 'helmet';
 
 import { config } from './config/index.js';
 import { prisma } from './config/prisma.js';
@@ -14,8 +14,8 @@ import { requestId } from './middleware/requestId.js';
 import router from './routes/index.js';
 
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
-// Vercel type-checks this entry through the CommonJS dependency path.
-const helmet: typeof import('helmet').default = createRequire(import.meta.url)('helmet');
+// Vercel's type checker sees the CommonJS namespace for Helmet's default export.
+const securityHeaders = helmet as unknown as (options?: HelmetOptions) => express.RequestHandler;
 
 interface CreateAppOptions {
   sharedRateLimit?: boolean;
@@ -34,7 +34,7 @@ export function createApp({ readinessCheck = checkDatabaseReadiness, sharedRateL
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxyHops || false);
   app.use(requestId);
-  app.use(helmet());
+  app.use(securityHeaders());
   app.use(cors({ origin: config.clientOrigins, credentials: true }));
   app.use('/api', rateLimit({
     windowMs: 15 * 60 * 1_000,
