@@ -45,7 +45,7 @@ membership and permissions for protected requests.
 - Node.js and TypeScript
 - Express
 - Prisma ORM
-- SQLite for simple local portfolio setup
+- SQLite for local setup and PostgreSQL for multi-instance deployment
 - bcryptjs
 - Access and refresh token authentication
 
@@ -53,7 +53,7 @@ membership and permissions for protected requests.
 
 ### Requirements
 
-- Node.js 20 or newer
+- Node.js 22.13 or newer
 - npm
 
 ### Installation
@@ -98,7 +98,7 @@ The API is available at `http://localhost:4000/api`. Its health endpoint is
 | --- | --- |
 | `npm run dev` | Start the API with file watching |
 | `npm run build` | Compile TypeScript |
-| `npm run start` | Start the API |
+| `npm run start` | Run the compiled API after building |
 | `npm run generate` | Generate the Prisma client |
 | `npm run migrate` | Create and apply a development migration |
 | `npm run migrate:deploy` | Apply committed migrations |
@@ -138,6 +138,47 @@ npm run test:rbac
 The suite creates isolated users and a temporary project, verifies owner,
 admin, member, viewer, and non-member boundaries, transfers ownership, checks
 immediate access revocation, and cleans up its temporary records.
+
+## Deployment
+
+Build with `npm ci` and `npm run build`, apply committed migrations with
+`npm run migrate:deploy`, and run the application with `npm start`.
+Run the demo seed only on a disposable database. It clears existing records.
+
+With `NODE_ENV=production`, set `DATABASE_URL`, a randomly generated
+`JWT_SECRET` of at least 32 bytes, and every browser frontend origin in
+`CLIENT_ORIGIN`. Serve the API over HTTPS so browsers send the secure
+refresh cookie. Set `TRUST_PROXY_HOPS` only when the reverse proxy topology
+has a fixed, trusted hop count and the edge overwrites forwarded headers.
+Use `/api/health` for liveness and `/api/ready` for database readiness.
+
+### PostgreSQL and multiple API processes
+
+Set `DATABASE_URL` to a PostgreSQL connection URL before running
+`npm run build` and `npm run migrate:deploy`. Prisma generates a client
+for the chosen database provider. Build again when changing providers and
+keep the same provider at runtime. Run migrations once per release before
+starting the replicas.
+
+Replicas share their PostgreSQL database, JWT secret and origin configuration.
+Production uses database-backed rate limits by default. Keep clocks synchronized
+across replicas and set `TRUST_PROXY_HOPS` to match the actual proxy topology.
+
+### Moving an existing SQLite database
+
+Back up and migrate the SQLite file with `npm run migrate:deploy` while the
+application is offline. With `DATABASE_URL` set to an empty PostgreSQL
+destination, run `npm run build`, `npm run migrate:deploy`, then
+`npm run import:sqlite -- prisma/dev.db`. The importer copies domain records
+in one transaction and prints row counts. Start the PostgreSQL deployment after
+verifying the counts. Existing browser sessions must sign in again.
+
+### Two-process verification
+
+Set `NODE_ENV=test` and point `DATABASE_URL` to a fresh, migrated test
+database. Build with that database provider and run `npm run test:replicas`.
+The suite starts two independent API processes, runs the session and RBAC
+checks, and measures 120 authenticated reads with 10 concurrent clients.
 
 ## Repository safety
 
