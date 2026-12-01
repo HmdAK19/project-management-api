@@ -37,6 +37,12 @@ for (const origin of clientOrigins) {
 
 if (settings.NODE_ENV === 'production') {
   if (!settings.DATABASE_URL) throw new Error('DATABASE_URL is required in production');
+  if (process.env.VERCEL && !/^postgres(?:ql)?:\/\//.test(settings.DATABASE_URL)) {
+    throw new Error('Vercel requires a persistent PostgreSQL DATABASE_URL');
+  }
+  if (process.env.VERCEL && (!process.env.CLIENT_ORIGIN || clientOrigins.length === 0)) {
+    throw new Error('CLIENT_ORIGIN is required on Vercel');
+  }
   if (!settings.JWT_SECRET || Buffer.byteLength(settings.JWT_SECRET) < 32 ||
       settings.JWT_SECRET === 'replace-with-a-long-random-secret') {
     throw new Error('JWT_SECRET must be a fresh random secret of at least 32 bytes in production');
