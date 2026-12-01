@@ -1,10 +1,10 @@
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import cors from 'cors';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
-import helmet from 'helmet';
 
 import { config } from './config/index.js';
 import { prisma } from './config/prisma.js';
@@ -14,6 +14,8 @@ import { requestId } from './middleware/requestId.js';
 import router from './routes/index.js';
 
 const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
+// Vercel type-checks this entry through the CommonJS dependency path.
+const helmet: typeof import('helmet').default = createRequire(import.meta.url)('helmet');
 
 interface CreateAppOptions {
   sharedRateLimit?: boolean;
