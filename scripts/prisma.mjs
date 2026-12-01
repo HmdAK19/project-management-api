@@ -26,8 +26,12 @@ if (process.platform === 'win32' && provider === 'file' && command === 'deploy')
     }
   }
 }
+const migrationUrl = provider !== 'file' && command === 'deploy'
+  ? process.env.DIRECT_URL?.trim() || databaseUrl
+  : databaseUrl;
+
 const result = spawnSync(process.execPath, [
   resolve('node_modules/prisma/build/index.js'), ...terms, '--schema', schema, ...args,
-], { stdio: 'inherit', env: { ...process.env, DATABASE_URL: databaseUrl } });
+], { stdio: 'inherit', env: { ...process.env, DATABASE_URL: migrationUrl } });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;
