@@ -16,8 +16,29 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        database:
+          - file:./ci.db
+          - postgresql://portfolio:portfolio@127.0.0.1:5432/portfolio
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: portfolio
+          POSTGRES_PASSWORD: portfolio
+          POSTGRES_DB: portfolio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U portfolio -d portfolio"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
-      DATABASE_URL: file:./ci.db
+      NODE_ENV: test
+      DATABASE_URL: ${{ matrix.database }}
       JWT_SECRET: ci-only-secret-not-used-in-production
       CLIENT_ORIGIN: http://localhost:5173
     steps:
@@ -27,6 +48,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run lint
-      - run: npm test
+      - run: node scripts/check-schemas.mjs
       - run: npm run build
+      - run: npm test
+      - run: npm run migrate:deploy
+      - run: npm run test:replicas
