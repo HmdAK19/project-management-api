@@ -1,97 +1,10 @@
+import { Prisma } from "@prisma/client";
 import type { NextFunction, Request, Response } from "express";
-import { ERROR_CODES, type ErrorCode } from "../domain/errors/errorCodes.js";
-import type {
-  ErrorParams,
-  ErrorPayload,
-  FieldError,
-} from "../domain/errors/types.js";
+import { ERROR_CODES } from "../domain/errors/errorCodes.js";
+import type { ErrorPayload } from "../domain/errors/types.js";
+import { AppError, ConflictError } from "../domain/errors/appError.js";
 
-interface AppErrorOptions {
-  code: ErrorCode;
-  statusCode: number;
-  params?: ErrorParams;
-  fields?: FieldError[];
-  details?: unknown;
-}
-
-export class AppError extends Error {
-  readonly code: ErrorCode;
-  readonly statusCode: number;
-  readonly params?: ErrorParams;
-  readonly fields?: FieldError[];
-  readonly details?: unknown;
-
-  constructor(message: string, options: AppErrorOptions) {
-    super(message);
-    this.name = new.target.name;
-    this.code = options.code;
-    this.statusCode = options.statusCode;
-    this.params = options.params;
-    this.fields = options.fields;
-    this.details = options.details;
-  }
-}
-
-export class NotFoundError extends AppError {
-  constructor(resource: string, id: string) {
-    super(`${resource} with id '${id}' not found`, {
-      code: ERROR_CODES.RESOURCE_NOT_FOUND,
-      statusCode: 404,
-      params: { resource, id },
-    });
-  }
-}
-
-interface ValidationErrorOptions {
-  code?: ErrorCode;
-  params?: ErrorParams;
-  fields?: FieldError[];
-  details?: unknown;
-}
-
-export class ValidationError extends AppError {
-  constructor(message: string, options: ValidationErrorOptions = {}) {
-    super(message, {
-      code: options.code ?? ERROR_CODES.VALIDATION_FAILED,
-      statusCode: 400,
-      params: options.params,
-      fields: options.fields,
-      details: options.details,
-    });
-  }
-}
-
-export class ConflictError extends AppError {
-  constructor(
-    message: string,
-    code: ErrorCode = ERROR_CODES.CONFLICT,
-    params?: ErrorParams,
-  ) {
-    super(message, { code, statusCode: 409, params });
-  }
-}
-
-export class UnauthorizedError extends AppError {
-  constructor(
-    message = "Authentication required",
-    code: ErrorCode = ERROR_CODES.AUTHENTICATION_REQUIRED,
-    params?: ErrorParams,
-  ) {
-    super(message, { code, statusCode: 401, params });
-  }
-}
-
-export class ForbiddenError extends AppError {
-  constructor(
-    message = "Access denied",
-    code: ErrorCode = ERROR_CODES.ACCESS_DENIED,
-    params?: ErrorParams,
-  ) {
-    super(message, { code, statusCode: 403, params });
-  }
-}
-
-const toErrorPayload = (error: Error): ErrorPayload => {
+const toErrorPayload = (error: unknown): ErrorPayload => {
   if (error instanceof AppError) {
     return {
       code: error.code,
@@ -109,15 +22,37 @@ const toErrorPayload = (error: Error): ErrorPayload => {
 };
 
 export function errorHandler(
-  error: Error,
+  error: unknown,
   _req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
-  void _next;
+  if (res.headersSent) {
+    _next(error);
+    return;
+  }
 
-  const statusCode = error instanceof AppError ? error.statusCode : 500;
-  const payload = toErrorPayload(error);
+  if (error instanceof Prisma.PrismaClientKnownRequestError &&
+      ["P2002", "P2003", "P2025", "P2034"].includes(error.code)) {
+    error = new ConflictError("The operation conflicts with the current data");
+  }
+
+  const parserError = typeof error === "object" && error !== null && "type" in error
+    ? error.type
+    : undefined;
+  const clientError = parserError === "entity.too.large" || parserError === "parameters.too.many"
+    ? { status: 413, message: "Request body exceeds the allowed limits" }
+    : parserError === "encoding.unsupported" || parserError === "charset.unsupported"
+      ? { status: 415, message: "Unsupported request body encoding" }
+      : parserError === "entity.parse.failed" || parserError === "request.size.invalid"
+        ? { status: 400, message: "Malformed request body" }
+        : error instanceof URIError && "status" in error && error.status === 400
+          ? { status: 400, message: "Malformed route parameter" }
+          : undefined;
+  const statusCode = error instanceof AppError ? error.statusCode : clientError?.status ?? 500;
+  const payload = clientError
+    ? { code: ERROR_CODES.VALIDATION_FAILED, message: clientError.message }
+    : toErrorPayload(error);
   const timestamp = new Date().toISOString();
 
   if (statusCode >= 500) {
@@ -128,9 +63,6 @@ export function errorHandler(
 
   res.status(statusCode).json({
     success: false,
-    error: {
-      ...payload,
-      ...(process.env.NODE_ENV === "development" && { stack: error.stack }),
-    },
+    error: payload,
   });
 }

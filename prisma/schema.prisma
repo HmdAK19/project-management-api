@@ -214,6 +214,7 @@ model Task {
   @@index([sprintId])
   @@index([boardId])
   @@index([columnId])
+  @@index([projectId, columnId, order, id])
   @@index([assigneeId])
   @@map("tasks")
 }
@@ -273,4 +274,12 @@ model WikiPage {
 
   @@unique([projectId, slug])
   @@map("wiki_pages")
+}
+model RateLimitCounter {
+  key       String   @id
+  hits      Int
+  expiresAt BigInt
+
+  @@index([expiresAt])
+  @@map("rate_limit_counters")
 }

@@ -63,6 +63,24 @@ const main = async () => {
   expectStatus(created, 201, "owner creates a private project");
   const projectId = created.payload.data.id;
 
+  const beforeRejectedTask = await prisma.project.findUniqueOrThrow({
+    where: { id: projectId },
+    select: { nextTaskNumber: true },
+  });
+  expectStatus(await request("/tasks", {
+    token: owner.token,
+    method: "POST",
+    body: { projectId, title: "Task with unavailable assignee", assigneeId: outsider.id },
+  }), 400, "task creation validates project membership of the assignee");
+  const afterRejectedTask = await prisma.project.findUniqueOrThrow({
+    where: { id: projectId },
+    select: { nextTaskNumber: true },
+  });
+  if (afterRejectedTask.nextTaskNumber !== beforeRejectedTask.nextTaskNumber) {
+    throw new Error("rejected task creation consumed a task number");
+  }
+  console.log("✓ rejected task creation rolls back task number allocation");
+
   const addMember = async (userId, role) => {
     const result = await request(`/projects/${projectId}/members`, {
       token: owner.token,
@@ -82,11 +100,23 @@ const main = async () => {
     403,
     "non-member cannot read the project",
   );
-  expectStatus(
-    await request(`/projects/${projectId}`, { token: viewer.token }),
-    200,
-    "viewer can read the project",
-  );
+  const visibleProject = await request(`/projects/${projectId}`, { token: viewer.token });
+  expectStatus(visibleProject, 200, "viewer can read the project");
+  if (Object.hasOwn(visibleProject.payload.data.lead, "password")) {
+    throw new Error("project lead response exposed a credential field");
+  }
+  const sprint = await request("/sprints", {
+    token: owner.token,
+    method: "POST",
+    body: { projectId, name: "Portfolio sprint", status: "ACTIVE" },
+  });
+  expectStatus(sprint, 201, "owner creates an active sprint");
+  expectStatus(await request(`/sprints/${sprint.payload.data.id}/complete`, {
+    token: owner.token,
+    method: "POST",
+    body: {},
+  }), 200, "owner completes a sprint");
+
   expectStatus(
     await request("/tasks", {
       token: viewer.token,
@@ -175,6 +205,12 @@ const main = async () => {
     400,
     "board update cannot delete a column that still contains tasks",
   );
+  const legacyTask = await prisma.task.create({
+    data: {
+      projectId: isolatedProjectId, reporterId: outsider.id, columnId: isolatedColumn.id,
+      title: "Legacy task", key: "LEGACY-" + runId,
+    },
+  });
   expectStatus(
     await request(`/boards/${isolatedBoard.id}`, {
       token: outsider.token,
@@ -183,6 +219,8 @@ const main = async () => {
     200,
     "isolated project owner deletes a board",
   );
+  const preservedLegacyTask = await prisma.task.findUniqueOrThrow({ where: { id: legacyTask.id } });
+  if (preservedLegacyTask.columnId !== null) throw new Error("legacy task retained a deleted column");
   const taskAfterBoardDeletion = await request(
     `/tasks/${isolatedTask.payload.data.id}`,
     { token: outsider.token },

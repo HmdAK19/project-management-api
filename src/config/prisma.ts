@@ -1,15 +1,21 @@
 import { PrismaClient } from '@prisma/client';
+import { config } from './index.js';
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
+function createPrismaClient() {
+  return new PrismaClient({
+    datasourceUrl: config.databaseUrl,
+    omit: { user: { password: true } },
+  });
+}
+
+export type DatabaseClient = ReturnType<typeof createPrismaClient>;
+
+const globalForPrisma = globalThis as typeof globalThis & {
+  prisma?: DatabaseClient;
 };
 
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({
-    log: ['warn', 'error'],
-  });
+export const prisma = globalForPrisma.prisma ?? createPrismaClient();
 
-if (process.env.NODE_ENV !== 'production') {
+if (config.nodeEnv !== 'production') {
   globalForPrisma.prisma = prisma;
 }

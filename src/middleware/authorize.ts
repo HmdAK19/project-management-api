@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 
 import { hasProjectPermission } from "../domain/authorization.js";
 import { prisma } from "../config/prisma.js";
-import { ForbiddenError, NotFoundError } from "./errorHandler.js";
+import { ForbiddenError, NotFoundError } from "../domain/errors/appError.js";
 import type {
   ProjectIdResolver,
   ProjectPermission,
@@ -34,6 +34,7 @@ export const requireProjectPermission =
           "You do not have permission to perform this action",
         );
       }
+      req.authorizedProjectId = projectId;
       next();
     } catch (error) {
       next(error);
@@ -43,57 +44,9 @@ export const requireProjectPermission =
 export const projectIdFromParam: ProjectIdResolver = (req) =>
   req.params.projectId;
 
-export const projectIdFromRequest: ProjectIdResolver = (req) =>
-  String(req.params.projectId || req.body.projectId || req.query.projectId || "") ||
-  undefined;
+function requestProjectId(req: Request): string | undefined {
+  const value = req.method === "GET" || req.method === "HEAD" ? req.query.projectId : req.body?.projectId;
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
 
-export const projectIdFromProject: ProjectIdResolver = (req) =>
-  req.params.id;
-
-export const projectIdFromBoard: ProjectIdResolver = async (req) =>
-  (
-    await prisma.board.findUnique({
-      where: { id: req.params.id || req.body.boardId },
-      select: { projectId: true },
-    })
-  )?.projectId;
-
-export const projectIdFromTask: ProjectIdResolver = async (req) =>
-  req.params.id || req.params.taskId
-    ? (
-        await prisma.task.findUnique({
-          where: { id: req.params.id || req.params.taskId },
-          select: { projectId: true },
-        })
-      )?.projectId
-    : String(req.body.projectId || req.query.projectId || "") || undefined;
-
-export const projectIdFromSprint: ProjectIdResolver = async (req) =>
-  req.params.id
-    ? (
-        await prisma.sprint.findUnique({
-          where: { id: req.params.id },
-          select: { projectId: true },
-        })
-      )?.projectId ?? undefined
-    : String(req.body.projectId || req.query.projectId || "") || undefined;
-
-export const projectIdFromWiki: ProjectIdResolver = async (req) =>
-  req.params.id
-    ? (
-        await prisma.wikiPage.findUnique({
-          where: { id: req.params.id },
-          select: { projectId: true },
-        })
-      )?.projectId
-    : String(req.body.projectId || req.query.projectId || "") || undefined;
-
-export const projectIdFromActivity: ProjectIdResolver = async (req) =>
-  req.params.id
-    ? (
-        await prisma.activityLog.findUnique({
-          where: { id: req.params.id },
-          select: { projectId: true },
-        })
-      )?.projectId ?? undefined
-    : String(req.body.projectId || req.query.projectId || "") || undefined;
+export const projectIdFromRequest: ProjectIdResolver = requestProjectId;

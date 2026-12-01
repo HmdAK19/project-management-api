@@ -9,7 +9,7 @@ const positiveInteger = (
   fallback: number,
 ): number => {
   const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+  return Number.isSafeInteger(parsed) && parsed <= Math.floor(Number.MAX_SAFE_INTEGER / MAX_LIMIT) && parsed > 0 ? parsed : fallback;
 };
 
 export const getPagination = (query: Request["query"]) => {

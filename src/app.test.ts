@@ -3,7 +3,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
 import { createApp } from './app.js';
-import { createTaskBody } from './http/requestSchemas.js';
+import { createTaskBody } from './modules/tasks/task.schemas.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { validateRequest } from './middleware/validateRequest.js';
 
@@ -69,6 +69,27 @@ describe('application boundary', () => {
       success: false,
       error: { code: 'VALIDATION_FAILED', message: 'Request validation failed' },
     });
+  });
+
+  it('rejects malformed JSON with the API error contract', async () => {
+    const response = await request(createApp()).post('/api/auth/login')
+      .type('json').send('{"email":').expect(400);
+    expect(response.body.error).toMatchObject({ code: 'VALIDATION_FAILED', message: 'Malformed request body' });
+  });
+
+  it('returns a sanitized 415 for unsupported JSON encodings', async () => {
+    const response = await request(createApp()).post('/api/auth/login')
+      .set('Content-Type', 'application/json; charset=unsupported').send('{}').expect(415);
+    expect(response.body.error).toEqual({
+      code: 'VALIDATION_FAILED',
+      message: 'Unsupported request body encoding',
+    });
+  });
+
+  it('blocks untrusted browser origins from changing a session', async () => {
+    const response = await request(createApp()).post('/api/auth/logout')
+      .set('Origin', 'https://untrusted.example').expect(403);
+    expect(response.headers['cache-control']).toBe('no-store');
   });
 
   it('does not disclose protected route existence to unauthenticated clients', async () => {

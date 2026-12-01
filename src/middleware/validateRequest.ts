@@ -1,7 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { z, type ZodType } from 'zod';
 
-import { ValidationError } from './errorHandler.js';
+import { ValidationError } from '../domain/errors/appError.js';
 
 type RequestSchemas = Partial<Record<'body' | 'params' | 'query', ZodType>>;
 
