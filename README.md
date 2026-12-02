@@ -195,7 +195,7 @@ production secrets outside source control.
 
 ## Vercel deployment
 
-The Express application is exported from `src/index.ts`. Vercel runs it as a
+The Express application is exported from `src/app.ts`. Vercel runs it as a
 Node.js function. Local `npm run dev` still uses SQLite and port 4000.
 
 Production uses a separate PostgreSQL schema in `prisma/postgresql/schema.prisma`.

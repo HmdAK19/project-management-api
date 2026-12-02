@@ -1,9 +1,7 @@
-import { createApp } from './app.js';
+import app from './app.js';
 import { config } from './config/index.js';
 import { prisma } from './config/prisma.js';
 import { createGracefulShutdown } from './runtime/gracefulShutdown.js';
-
-const app = createApp();
 
 if (!process.env.VERCEL) {
   const server = app.listen(config.port, () => {

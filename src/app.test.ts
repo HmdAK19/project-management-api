@@ -2,14 +2,14 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
-import { createApp } from './app.js';
+import app, { createApp } from './app.js';
 import { createTaskBody } from './modules/tasks/task.schemas.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { validateRequest } from './middleware/validateRequest.js';
 
 describe('application boundary', () => {
   it('exposes health status with hardened HTTP headers', async () => {
-    const response = await request(createApp()).get('/api/health').expect(200);
+    const response = await request(app).get('/api/health').expect(200);
 
     expect(response.body).toMatchObject({ success: true, data: { status: 'ok' } });
     expect(response.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);

@@ -103,4 +103,4 @@ export function createApp({ readinessCheck = checkDatabaseReadiness, sharedRateL
   return app;
 }
 
-export default createApp;
+export default createApp();
